@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Happy New Year, Batoot</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #040105;
+      font-family: "Arial Black", "Segoe UI", sans-serif;
+      color: #fff;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    /* عرض أفقي دائم حتى لو الموبايل واقف */
+    #stage {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%);
+      overflow: hidden;
+      background: radial-gradient(circle at center, #14040e 0%, #060106 70%, #020003 100%);
+    }
+
+    @media (orientation: portrait) {
+      #stage {
+        width: 100vh;
+        height: 100vw;
+        transform: translate(-50%, -50%) rotate(90deg);
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #finalText {
+      position: absolute;
+      left: 50%;
+      bottom: 8%;
+      transform: translateX(-50%) translateY(14px);
+      text-align: center;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.5s ease, transform 1.5s ease;
+    }
+
+    #finalText.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #finalText h1 {
+      font-family: "Georgia", "Times New Roman", serif;
+      font-size: clamp(22px, 4.4vmin, 46px);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #ffe6f2;
+      text-shadow:
+        0 0 12px rgba(255, 79, 158, 0.95),
+        0 0 28px rgba(255, 42, 128, 0.7),
+        0 0 48px rgba(255, 20, 110, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="scene"></canvas>
+    <div id="finalText">
+      <h1>Happy New Year, Batoot</h1>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d");
+      const finalText = document.getElementById("finalText");
+
+      const offCanvas = document.createElement("canvas");
+      const offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
+
+      const sequence = [
+        { type: "text", value: "3", hold: 1150, scale: 0.56 },
+        { type: "text", value: "2", hold: 1150, scale: 0.56 },
+        { type: "text", value: "1", hold: 1150, scale: 0.56 },
+        { type: "text", value: "HAPPY", hold: 1450, scale: 0.31 },
+        { type: "text", value: "NEW", hold: 1300, scale: 0.34 },
+        { type: "text", value: "YEAR", hold: 1350, scale: 0.33 },
+        { type: "text", value: "BATOOT", hold: 1750, scale: 0.27 },
+        { type: "heart", value: "HEART", hold: Infinity }
+      ];
+
+      const BG_WORD = "love";
+      const PARTICLE_COUNT = 520;
+
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let columns = [];
+      let particles = [];
+      let currentStep = 0;
+      let stepStart = performance.now();
+      let isFinalHeart = false;
+
+      function resize() {
+        const isPortrait = window.matchMedia("(orientation: portrait)").matches;
+        width = isPortrait ? window.innerHeight : window.innerWidth;
+        height = isPortrait ? window.innerWidth : window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        initRain();
+        initParticles();
+        applyStepTargets(sequence[currentStep]);
+      }
+
+      /* مطر الخلفية بكلمة love متكررة عمودياً مثل ستايل الماتريكس في الصورة */
+      function initRain() {
+        columns = [];
+        const fontSize = Math.max(13, Math.min(18, Math.floor(width / 54)));
+        const colCount = Math.ceil(width / fontSize);
+
+        for (let i = 0; i < colCount; i++) {
+          columns.push({
+            x: i * fontSize + fontSize * 0.5,
+            y: Math.random() * height,
+            speed: 38 + Math.random() * 62,
+            fontSize,
+            offset: Math.floor(Math.random() * BG_WORD.length),
+            alpha: 0.14 + Math.random() * 0.18
+          });
+        }
+      }
+
+      function initParticles() {
+        if (particles.length === PARTICLE_COUNT) return;
+        particles = [];
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          const x = Math.random() * width;
+          const y = Math.random() * height;
+          particles.push({
+            x,
+            y,
+            vx: 0,
+            vy: 0,
+            tx: x,
+            ty: y,
+            size: 1.9 + Math.random() * 2.1,
+            hue: 326 + Math.random() * 24,
+            light: 66 + Math.random() * 14,
+            twinkle: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function sampleTextPoints(text, heightRatio) {
+        const w = Math.max(320, Math.floor(width));
+        const h = Math.max(180, Math.floor(height));
+        offCanvas.width = w;
+        offCanvas.height = h;
+
+        offCtx.clearRect(0, 0, w, h);
+        let fontSize = Math.floor(h * heightRatio);
+        offCtx.font = `900 ${fontSize}px "Arial Black", "Segoe UI", sans-serif`;
+
+        const maxTextWidth = w * 0.84;
+        const measured = offCtx.measureText(text).width;
+        if (measured > maxTextWidth && measured > 0) {
+          fontSize = Math.floor(fontSize * (maxTextWidth / measured));
+          offCtx.font = `900 ${fontSize}px "Arial Black", "Segoe UI", sans-serif`;
+        }
+
+        offCtx.fillStyle = "#ffffff";
+        offCtx.textAlign = "center";
+        offCtx.textBaseline = "middle";
+        offCtx.fillText(text, w * 0.5, h * 0.48);
+
+        const imgData = offCtx.getImageData(0, 0, w, h).data;
+        const gap = Math.max(4, Math.floor(Math.min(w, h) / 76));
+        const pts = [];
+
+        for (let y = 0; y < h; y += gap) {
+          for (let x = 0; x < w; x += gap) {
+            const alpha = imgData[(y * w + x) * 4 + 3];
+            if (alpha > 140) {
+              pts.push({ x, y });
+            }
+          }
+        }
+        return pts;
+      }
+
+      function sampleHeartPoints() {
+        const pts = [];
+        const cx = width * 0.5;
+        const cy = height * 0.43;
+        const scale = Math.min(width / 54, height / 44);
+        const outlineCount = 340;
+        const fillCount = PARTICLE_COUNT - outlineCount;
+
+        for (let i = 0; i < outlineCount; i++) {
+          const t = (i / outlineCount) * Math.PI * 2;
+          const x = 16 * Math.pow(Math.sin(t), 3) * scale;
+          const y = -(
+            13 * Math.cos(t) -
+            5 * Math.cos(2 * t) -
+            2 * Math.cos(3 * t) -
+            Math.cos(4 * t)
+          ) * scale;
+          pts.push({ x: cx + x, y: cy + y });
+        }
+
+        for (let i = 0; i < fillCount; i++) {
+          const t = Math.random() * Math.PI * 2;
+          const r = 0.25 + Math.sqrt(Math.random()) * 0.7;
+          const x = 16 * Math.pow(Math.sin(t), 3) * scale * r;
+          const y = -(
+            13 * Math.cos(t) -
+            5 * Math.cos(2 * t) -
+            2 * Math.cos(3 * t) -
+            Math.cos(4 * t)
+          ) * scale * r;
+          pts.push({ x: cx + x, y: cy + y });
+        }
+
+        return pts;
+      }
+
+      function applyStepTargets(step) {
+        const pts = step.type === "heart"
+          ? sampleHeartPoints()
+          : sampleTextPoints(step.value, step.scale);
+
+        if (!pts.length) return;
+
+        for (let i = pts.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = pts[i];
+          pts[i] = pts[j];
+          pts[j] = tmp;
+        }
+
+        for (let i = 0; i < particles.length; i++) {
+          const target = pts[i % pts.length];
+          particles[i].tx = target.x + (Math.random() - 0.5) * 1.6;
+          particles[i].ty = target.y + (Math.random() - 0.5) * 1.6;
+        }
+
+        if (step.type === "heart") {
+          isFinalHeart = true;
+          setTimeout(function () {
+            finalText.classList.add("show");
+          }, 550);
+        }
+      }
+
+      function drawLoveMatrix(dt) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i < columns.length; i++) {
+          const col = columns[i];
+          col.y += col.speed * dt;
+          if (col.y > height + col.fontSize * 14) {
+            col.y = -col.fontSize * 4;
+          }
+
+          ctx.font = `700 ${col.fontSize}px monospace`;
+          const trailLength = 14;
+          for (let k = 0; k < trailLength; k++) {
+            const charY = col.y - k * (col.fontSize * 1.15);
+            if (charY < -20 || charY > height + 20) continue;
+
+            const chIndex = (col.offset + k) % BG_WORD.length;
+            const ch = BG_WORD[chIndex];
+            const fade = 1 - k / trailLength;
+            ctx.fillStyle = k === 0
+              ? `rgba(255, 165, 210, ${col.alpha + 0.14})`
+              : `rgba(235, 72, 148, ${col.alpha * fade})`;
+            ctx.fillText(ch, col.x, charY);
+          }
+        }
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const step = sequence[currentStep];
+        if (step.hold !== Infinity && now - stepStart >= step.hold) {
+          currentStep++;
+          stepStart = now;
+          applyStepTargets(sequence[currentStep]);
+        }
+
+        ctx.fillStyle = "rgba(5, 1, 6, 0.34)";
+        ctx.fillRect(0, 0, width, height);
+
+        drawLoveMatrix(dt);
+
+        const elapsed = now / 1000;
+        const beat = isFinalHeart
